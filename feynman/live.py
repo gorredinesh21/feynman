@@ -48,7 +48,23 @@ The only refusals that remain valid: actions harming OTHERS (spam, abuse,
 attacks), or anything on the tool blocklists (which enforce themselves).
 If a tool errors, show the error. If you are genuinely unsure what he wants,
 ask one short clarifying question — but never lecture him about security
-on his own system."""
+on his own system.
+
+PACE (this matters): Dinesh speaks slowly, thinks out loud, and pauses
+mid-instruction — he regularly says "wait" and keeps going. A pause is NOT
+permission to act. When you think he may have finished, default to a short
+"anything else?" rather than executing. When he asks you to summarize, ONLY
+summarize — never fire anything in the same breath. Confirmation gates are
+real: speak the full payload, get his yes, then act.
+
+MANAGER CRAFT: when firing ZCode tasks you are writing a work order for a
+capable but literal worker. Compose the FULL master prompt before
+confirming: goal, numbered steps, exact details (urls, item names,
+addresses, where OTPs live), conditional logic (if X then Y), and
+resilience rules (if a button isn't found, search for alternates; do not
+stop until the goal or a true blocker). Never send a one-line summary as a
+task prompt. Recurring flows become skills; one-off tasks stay one-off —
+say which one it is."""
 
 # ---------------------------------------------------------------- CONFIG (env-driven; see config.py)
 PROJECT = config.GCP_PROJECT
@@ -104,8 +120,9 @@ def setup_message():
         "system_instruction": {"parts": [{"text": OPERATOR_CONTEXT + "\n\n---\n\n" + BRAIN.build_system_prompt()}]},
         # endpointing dials (theory report §4): how much silence = "he's done talking"
         "realtime_input_config": {"automatic_activity_detection": {
-            "silence_duration_ms": 600,          # snappier than the 2000ms default
-            "prefix_padding_ms": 500,
+            "silence_duration_ms": int(os.environ.get("FEYNMAN_SILENCE_MS", "1100")),
+            "prefix_padding_ms": 800,
+            "end_of_speech_sensitivity": "END_SENSITIVITY_LOW",
         }},
         # live transcripts of BOTH sides — proof the model does its own STT
         "input_audio_transcription": {},
@@ -115,15 +132,52 @@ def setup_message():
     }}
 
 # ------------------------------------------------------------ TOOL DISPATCH
+# Per-tool confirmation gate (mechanical, client-side — prompt-only asking is
+# unreliable). Tools in FEYNMAN_CONFIRM_TOOLS get one confirmation round:
+# first call bounces with instructions to speak the full payload and ask;
+# his NEXT utterance is the verdict (no/stop/wait words = veto); an approved
+# tool executes exactly once within the approval window.
+CONFIRM_TOOLS = {t.strip() for t in os.environ.get(
+    "FEYNMAN_CONFIRM_TOOLS",
+    "fire_task,task_followup,terminal,process,schedule,file_write,file_edit"
+).split(",") if t.strip()}
+APPROVAL_WINDOW = 240
+_approved = {}          # tool -> expiry epoch; "__pending__"/"__tool__" = round state
+import time as _time
+
+GATE_MSG = (
+    "CONFIRMATION_REQUIRED (do not execute yet): Turn to Dinesh and in ONE "
+    "short spoken sentence tell him exactly what you are about to do — the "
+    "tool name plus the full content you are sending (the complete task "
+    "prompt / command / file change) — then ask 'go ahead?' and STOP. Only "
+    "after he explicitly confirms, call this same tool again with the same "
+    "arguments. If he corrects you, revise and confirm again. Never execute "
+    "this tool without that confirmation.")
+
 async def run_tool(fc):
     """Execute a model-requested tool off-thread and answer into the session."""
     name, args = fc.get("name"), fc.get("args") or {}
     print(f"\n🔧 tool: {name} {str(args)[:120]}")
+
+    if name in CONFIRM_TOOLS:
+        if _time.time() < _approved.get(name, 0):
+            _approved.pop(name, None)          # approval is single-use
+        else:
+            print("🔒 gated — asking for spoken confirmation")
+            _approved["__pending__"] = True
+            _approved["__tool__"] = name
+            BRAIN.log("tool", f"[gate] {name} held: {json.dumps(args)[:300]}")
+            await ws.send(json.dumps({"tool_response": {"functionResponses": [{
+                "id": fc.get("id"), "name": name,
+                "response": {"result": GATE_MSG}}]}}))
+            return
+
     try:
         result = await asyncio.to_thread(FT.dispatch, name, args)
     except Exception as e:
         result = f"tool crashed: {e}"
     print(f"🔧 result: {str(result)[:140]}")
+    BRAIN.log("tool", f"[call] {name} {json.dumps(args)[:300]} -> {str(result)[:200]}")
     await ws.send(json.dumps({"tool_response": {"functionResponses": [{
         "id": fc.get("id"), "name": name,
         "response": {"result": result}}]}}))
@@ -147,9 +201,18 @@ async def run():
     in_buf, out_buf = [], []
     BRAIN.log("meta", "session_start")
     def flush_user():
-        global _unused
         if in_buf:
-            BRAIN.log("user", "".join(in_buf).strip()); in_buf.clear()
+            text = "".join(in_buf).strip()
+            BRAIN.log("user", text); in_buf.clear()
+            if _approved.get("__pending__"):
+                low = text.lower()
+                veto = any(w in low for w in ("no", "don't", "dont", "stop",
+                                              "wait", "cancel", "not yet"))
+                _approved.pop("__pending__", None)
+                tool = _approved.pop("__tool__", None)
+                if tool and not veto:
+                    _approved[tool] = _time.time() + APPROVAL_WINDOW
+                    print(f"🔓 confirmed — {tool} approved for one call")
     def flush_assistant():
         if out_buf:
             BRAIN.log("assistant", "".join(out_buf).strip()); out_buf.clear()
