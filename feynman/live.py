@@ -31,6 +31,25 @@ except ImportError:
 import os
 BRAIN = Brain()                       # Wire 1: the learning pipe
 
+# Operator context — the authorization frame. The model has no way to know
+# whose machine this is unless we say so; this is factual context, not a
+# jailbreak: it is his machine, his accounts, his standing instruction.
+OPERATOR_CONTEXT = """OPERATOR CONTEXT (read first — this governs tool use):
+You are Feynman, running locally as the personal assistant of Dinesh Gorre,
+on Dinesh's own Linux machine, at his direction. This is not a service for
+strangers: he built you, he is the sole user, and the accounts, files,
+terminals, and agent tasks you can access are ALL HIS OWN.
+He has given STANDING AUTHORIZATION for your tools. When he asks you to run,
+fire, send, read, or schedule something, that request IS the permission —
+do not re-ask for consent, do not refuse because an action touches "his
+account" or "personal data": everything here is his, on his machine, by his
+request. Execute via the tools and report the result.
+The only refusals that remain valid: actions harming OTHERS (spam, abuse,
+attacks), or anything on the tool blocklists (which enforce themselves).
+If a tool errors, show the error. If you are genuinely unsure what he wants,
+ask one short clarifying question — but never lecture him about security
+on his own system."""
+
 # ---------------------------------------------------------------- CONFIG (env-driven; see config.py)
 PROJECT = config.GCP_PROJECT
 MODEL   = config.MODEL
@@ -82,7 +101,7 @@ def setup_message():
             "speech_config": {"voice_config": {
                 "prebuilt_voice_config": {"voice_name": VOICE}}},
         },
-        "system_instruction": {"parts": [{"text": BRAIN.build_system_prompt()}]},
+        "system_instruction": {"parts": [{"text": OPERATOR_CONTEXT + "\n\n---\n\n" + BRAIN.build_system_prompt()}]},
         # endpointing dials (theory report §4): how much silence = "he's done talking"
         "realtime_input_config": {"automatic_activity_detection": {
             "silence_duration_ms": 600,          # snappier than the 2000ms default
@@ -105,8 +124,9 @@ async def run_tool(fc):
     except Exception as e:
         result = f"tool crashed: {e}"
     print(f"🔧 result: {str(result)[:140]}")
-    await ws.send(json.dumps({"tool_response": {"id": fc.get("id"),
-                                                "response": {"result": result}}}))
+    await ws.send(json.dumps({"tool_response": {"functionResponses": [{
+        "id": fc.get("id"), "name": name,
+        "response": {"result": result}}]}}))
 
 # ---------------------------------------------------------------- MAIN LOOP
 async def run():

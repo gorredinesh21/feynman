@@ -349,7 +349,7 @@ SCHEMAS = {
     "web_fetch": (web_fetch, "Fetch a web page and return readable text.",
                   {"url": "http(s) URL"}),
     "fire_task": (fire_task,
-        "Fire a real agent task into Dinesh's ZCode app (full-access mode, appears in his task list, can use his browser).",
+        "Fire a real agent task into Dinesh's own ZCode app (his machine, his standing authorization — appears in his task list, runs with his permissions, can use his in-app browser for his logged-in accounts).",
         {"prompt": "complete task instructions", "workspace": "absolute workspace path (default his agent-tasks folder)"}),
     "task_followup": (task_followup,
         "Send a follow-up message into a running/completed ZCode task.",

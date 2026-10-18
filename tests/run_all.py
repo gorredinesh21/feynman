@@ -187,8 +187,9 @@ async def main():
                 for fc in msg["toolCall"]["functionCalls"]:
                     got_tool = True
                     res = FT.dispatch(fc["name"], fc.get("args") or {})
-                    await ws.send(json.dumps({"tool_response": {
-                        "id": fc["id"], "response": {"result": str(res)[:4000]}}}))
+                    await ws.send(json.dumps({"tool_response": {"functionResponses": [{
+                        "id": fc["id"], "name": fc["name"],
+                        "response": {"result": str(res)[:4000]}}]}}))
             if sc.get("turnComplete"):
                 done = True; break
         journaled = "headless e2e ok" in open(journal_path).read()
