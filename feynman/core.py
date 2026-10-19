@@ -33,6 +33,7 @@ try:
     from . import config, tools as FT
     from .brain.memory import Brain
     from .live import OPERATOR_CONTEXT, CONFIRM_TOOLS, GATE_MSG, APPROVAL_WINDOW
+    from . import playbooks as PB
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from feynman import config, tools as FT
@@ -62,11 +63,18 @@ def setup_message():
                 "prebuilt_voice_config": {"voice_name": config.VOICE}}},
         },
         "system_instruction": {"parts": [{
-            "text": OPERATOR_CONTEXT + "\n\n---\n\n" + BRAIN.build_system_prompt()}]},
+            "text": (OPERATOR_CONTEXT
+                     + f"\n\nMODEL IDENTITY: You are Feynman. Your underlying "
+                       f"model is {config.MODEL} on Dinesh's GCP project — when "
+                       f"asked which model you are, state exactly this; never "
+                       f"guess your version from memory."
+                     + "\n\n---\n\n" + PB.index_block()
+                     + "\n\n---\n\n" + BRAIN.build_system_prompt())}]},
         "realtime_input_config": {"automatic_activity_detection": {
             "silence_duration_ms": int(os.environ.get("FEYNMAN_SILENCE_MS", "1100")),
             "prefix_padding_ms": 800,
             "end_of_speech_sensitivity": "END_SENSITIVITY_LOW",
+            "start_of_speech_sensitivity": "START_SENSITIVITY_LOW",
         }},
         "input_audio_transcription": {},
         "output_audio_transcription": {},

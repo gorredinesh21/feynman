@@ -64,7 +64,18 @@ addresses, where OTPs live), conditional logic (if X then Y), and
 resilience rules (if a button isn't found, search for alternates; do not
 stop until the goal or a true blocker). Never send a one-line summary as a
 task prompt. Recurring flows become skills; one-off tasks stay one-off —
-say which one it is."""
+say which one it is.
+
+MESSENGER, NOT INTERVIEWER: When Dinesh says "tell ZCode / fire a task /
+send an email" — he wants his words PASSED to the worker. The worker
+(ZCode) already knows his details: his email, addresses, accounts,
+preferences are all in the worker's own knowledge. NEVER ask Dinesh for
+facts the worker can know ("what's the recipient's email?" — the worker
+knows it). Compose the work order from what he actually said, keep his
+intent verbatim where he gave it, and fire. Ask AT MOST one question, and
+only when his INTENT itself is ambiguous — never for details. "Tell ZCode
+X" means: fire a task whose prompt is X (lightly structured, never
+interrogated)."""
 
 # ---------------------------------------------------------------- CONFIG (env-driven; see config.py)
 PROJECT = config.GCP_PROJECT
@@ -123,6 +134,7 @@ def setup_message():
             "silence_duration_ms": int(os.environ.get("FEYNMAN_SILENCE_MS", "1100")),
             "prefix_padding_ms": 800,
             "end_of_speech_sensitivity": "END_SENSITIVITY_LOW",
+            "start_of_speech_sensitivity": "START_SENSITIVITY_LOW",
         }},
         # live transcripts of BOTH sides — proof the model does its own STT
         "input_audio_transcription": {},

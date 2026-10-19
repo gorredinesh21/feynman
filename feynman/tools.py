@@ -13,6 +13,7 @@ blocklists for the catastrophic stuff (never for targeted annoyance).
 import asyncio, datetime, json, os, re, socket, subprocess, uuid
 
 from . import config
+from . import playbooks as PB
 HOME = os.path.expanduser("~")
 FEYNMAN = config.DATA_DIR
 SKILLS_DIR = config.SKILLS_DIR
@@ -306,6 +307,37 @@ def process(action, pattern=None, pid=None):
         return f"sent SIGTERM to {pid} ({name})"
     return "action must be list|kill"
 
+# ------------------------------------------------------------ playbooks
+
+def playbook_view(name):
+    pbs = PB.load_all()
+    p = pbs.get(name.strip())
+    if not p:
+        return f"no playbook '{name}'. available: {list(pbs)}"
+    m = p["meta"]
+    head = (f"playbook: {m['name']}\ndescription: {m['description']}\n"
+            f"triggers: {m['triggers']}\nvariables (fill from Dinesh's words):")
+    for v in m["variables"]:
+        head += f"\n  - {v['name']}: {v['desc']}"
+    return _cap(head + "\n\nTEMPLATE (fill {{VARIABLES}} before firing):\n" + p["body"])
+
+def playbook_manage(action, name, content=None):
+    if action in ("create", "update"):
+        if not content:
+            return "need full playbook content (frontmatter + body)"
+        PB.save(name, content)
+        return f"playbook '{name}' saved"
+    if action == "delete":
+        return "deleted" if PB.delete(name) else "no such playbook"
+    if action == "render":
+        # action=render name=X content=JSON dict of variables -> final prompt
+        try:
+            variables = json.loads(content) if content else {}
+        except Exception:
+            return "content must be a JSON dict of variables for render"
+        return _cap(PB.render(name, variables))
+    return "action must be create|update|delete|render"
+
 # ============================================================ registry + schemas
 
 SCHEMAS = {
@@ -351,6 +383,18 @@ SCHEMAS = {
          "mode": "content|filename"}),
     "web_fetch": (web_fetch, "Fetch a web page and return readable text.",
                   {"url": "http(s) URL"}),
+    "playbook_view": (playbook_view,
+        "Load a full playbook template. Read the PLAYBOOKS index in your "
+        "instructions; when Dinesh's request matches a playbook, view it, "
+        "fill the variables from his words, render, then fire_task.",
+        {"name": "playbook name from the index"}),
+    "playbook_manage": (playbook_manage,
+        "Teach/update/delete a playbook, or render one with filled variables "
+        "(action=render, content=JSON dict like {\"QTY\": \"2\"}). Teach mode: "
+        "interview Dinesh briefly, then create the file with frontmatter "
+        "(name/description/triggers/variables) and a GOAL/STEPS/RULES/REPORT body.",
+        {"action": "create|update|delete|render", "name": "playbook name",
+         "content": "full file content, or JSON variables for render"}),
     "fire_task": (fire_task,
         "Fire a real agent task into Dinesh's own ZCode app (his machine, his standing authorization — lands in his single tasks folder, appears in his task list, runs with his permissions, can use his in-app browser).",
         {"prompt": "complete task instructions"}),

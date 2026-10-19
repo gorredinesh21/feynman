@@ -147,6 +147,35 @@ def test_pipe(tmp):
         n = b.conn.execute("select count(*) from notes where source='nightly'").fetchone()[0]
         check("notes landed in brain", n >= 1, f"{n} nightly notes")
 
+# ---------------------------------------------------------------- playbooks
+def test_playbooks(tmp):
+    section("PLAYBOOKS")
+    os.makedirs(f"{tmp}/playbooks", exist_ok=True)
+    open(f"{tmp}/playbooks/test-order.md", "w").write(
+        "---\nname: test-order\ndescription: order a thing\n"
+        "triggers: order thing\nvariables:\n"
+        "  - ITEM: the product (required)\n  - QTY: count (default: 1)\n---\n"
+        "# TASK\nOrder {{QTY}} x {{ITEM}}.\n")
+    for m in list(sys.modules):
+        if m.startswith("feynman"):
+            del sys.modules[m]
+    from feynman import playbooks as PB
+    idx = PB.index_block()
+    check("index lists playbook", "test-order" in idx, idx[:120])
+    r = PB.render("test-order", {"ITEM": "soap"})
+    check("render fills defaults", "1 x soap" in r, r[:120])
+    check("accuracy contract appended", "ACCURACY CONTRACT" in r)
+    r2 = PB.render("test-order", {})
+    check("required-var enforcement", "missing required" in r2)
+    from feynman import tools as T
+    v = T.dispatch("playbook_view", {"name": "test-order"})
+    check("playbook_view tool", "TEMPLATE" in v and "ITEM" in v)
+    T.dispatch("playbook_manage", {"action": "create", "name": "mini",
+        "content": "---\nname: mini\ndescription: d\ntriggers: t\nvariables: []\n---\nbody"})
+    rr = T.dispatch("playbook_manage", {"action": "render", "name": "mini",
+                                        "content": "{}"})
+    check("render via tool", "body" in rr and "CONTRACT" in rr)
+
 # ---------------------------------------------------------------- live (headless)
 def test_live(tmp):
     section("LIVE HEADLESS E2E (text-mode, no mic)")
@@ -225,6 +254,7 @@ if __name__ == "__main__":
         test_brain(tmp)
         test_tools(tmp)
         test_pipe(tmp)
+        test_playbooks(tmp)
         if "--live" in sys.argv:
             test_live(tmp)
         else:
