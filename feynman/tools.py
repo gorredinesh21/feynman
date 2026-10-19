@@ -226,6 +226,9 @@ DEFAULT_TASK_WS = os.environ.get(
 
 def fire_task(prompt, workspace=None):
     workspace = workspace or DEFAULT_TASK_WS
+    # models invent values like "default" — only accept a real absolute path
+    if not (os.path.isabs(workspace) and os.path.isdir(workspace)):
+        workspace = DEFAULT_TASK_WS
     r = _door({"op": "run", "prompt": prompt, "workspacePath": workspace,
                "mode": "yolo"})
     return _cap(json.dumps(r))
