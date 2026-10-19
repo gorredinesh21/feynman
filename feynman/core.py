@@ -266,6 +266,7 @@ async def handler(ws):
             await ws.send(json.dumps({"type": "error", "text": "auth failed"}))
             return
         authed = True
+        print(f"[core] client authenticated {ws.remote_address}", flush=True)
         await ws.send(json.dumps({"type": "status", "text": "connected to feynman"}))
 
         async for raw in ws:
@@ -276,6 +277,7 @@ async def handler(ws):
                 await ws.send(json.dumps({"type": "pong"}))
 
             elif t == "begin":
+                print(f"[core] begin requested {ws.remote_address}", flush=True)
                 if CONV and not CONV.closed:
                     await ws.send(json.dumps({"type": "session", "state": "busy"}))
                     continue
