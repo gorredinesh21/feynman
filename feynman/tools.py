@@ -225,16 +225,16 @@ DEFAULT_TASK_WS = os.environ.get(
     os.path.expanduser("~/coding/PROJECTS/zcode-agent-tasks"))
 
 def fire_task(prompt, workspace=None):
-    workspace = workspace or DEFAULT_TASK_WS
-    # models invent values like "default" — only accept a real absolute path
-    if not (os.path.isabs(workspace) and os.path.isdir(workspace)):
-        workspace = DEFAULT_TASK_WS
+    # ALL fired tasks land in the single configured folder (FEYNMAN_TASK_WORKSPACE).
+    # The workspace argument is deliberately ignored: one folder, always visible.
+    workspace = DEFAULT_TASK_WS
     r = _door({"op": "run", "prompt": prompt, "workspacePath": workspace,
                "mode": "yolo"})
     return _cap(json.dumps(r))
 
 def task_followup(task_id, prompt):
-    r = _door({"op": "followup", "taskId": task_id, "prompt": prompt})
+    r = _door({"op": "followup", "taskId": task_id, "prompt": prompt,
+               "workspacePath": DEFAULT_TASK_WS})
     return _cap(json.dumps(r))
 
 def task_status(task_id):
@@ -352,8 +352,8 @@ SCHEMAS = {
     "web_fetch": (web_fetch, "Fetch a web page and return readable text.",
                   {"url": "http(s) URL"}),
     "fire_task": (fire_task,
-        "Fire a real agent task into Dinesh's own ZCode app (his machine, his standing authorization — appears in his task list, runs with his permissions, can use his in-app browser for his logged-in accounts).",
-        {"prompt": "complete task instructions", "workspace": "absolute workspace path (default his agent-tasks folder)"}),
+        "Fire a real agent task into Dinesh's own ZCode app (his machine, his standing authorization — lands in his single tasks folder, appears in his task list, runs with his permissions, can use his in-app browser).",
+        {"prompt": "complete task instructions"}),
     "task_followup": (task_followup,
         "Send a follow-up message into a running/completed ZCode task.",
         {"task_id": "sess_ id from fire_task", "prompt": "the message"}),
