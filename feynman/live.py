@@ -151,7 +151,7 @@ def setup_message():
 # tool executes exactly once within the approval window.
 CONFIRM_TOOLS = {t.strip() for t in os.environ.get(
     "FEYNMAN_CONFIRM_TOOLS",
-    "fire_task,task_followup,terminal,process,schedule,file_write,file_edit"
+    "fire_task,task_followup,terminal,process,schedule,file_write,file_edit,email_send"
 ).split(",") if t.strip()}
 APPROVAL_WINDOW = 240
 _approved = {}          # tool -> expiry epoch; "__pending__"/"__tool__" = round state

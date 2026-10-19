@@ -198,6 +198,46 @@ def web_fetch(url):
         text = re.sub(r"\s{2,}", " ", text)
     return _cap(text.strip()[:10000], 10000)
 
+# ------------------------------------------------------------ email
+
+HIS_EMAIL = os.environ.get("FEYNMAN_OWNER_EMAIL", "gorredinesh21@gmail.com")
+SMTP_USER = os.environ.get("FEYNMAN_EMAIL_USER", "")
+SMTP_PASS_FILE = os.path.join(config.DATA_DIR, "email_app_password")
+
+def email_send(subject, body, to=None):
+    """Email Dinesh (or whoever). Primary: Gmail SMTP with the stored app
+    password. Fallback: fire a ZCode browser task using the email-via-browser
+    playbook."""
+    to = to or HIS_EMAIL
+    if to.strip().lower() in ("me", "my email", "myself"):
+        to = HIS_EMAIL
+    pw = SMTP_PASS_FILE and os.path.exists(SMTP_PASS_FILE) and \
+        open(SMTP_PASS_FILE).read().strip()
+    user = SMTP_USER or HIS_EMAIL
+    if pw:
+        try:
+            import smtplib
+            from email.mime.text import MIMEText
+            msg = MIMEText(body or "(no body)")
+            msg["Subject"] = subject or "(no subject)"
+            msg["From"] = user
+            msg["To"] = to
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as s:
+                s.login(user, pw)
+                s.send_message(msg)
+            return f"EMAIL SENT via SMTP to {to}: {subject}"
+        except Exception as e:
+            smtp_err = f"SMTP failed ({e})"
+    else:
+        smtp_err = "no app password stored"
+    rendered = PB.render("email-via-browser",
+                         {"TO": to, "SUBJECT": subject or "(no subject)",
+                          "BODY": body or "(empty)"})
+    if rendered.startswith("ERROR"):
+        return f"{smtp_err}; fallback also unavailable: {rendered}"
+    r = fire_task(rendered)
+    return f"{smtp_err} → fell back to ZCode browser task: {r}"
+
 # ------------------------------------------------ ZCode door (fire/follow/status)
 
 def _door(request):
@@ -395,6 +435,13 @@ SCHEMAS = {
         "(name/description/triggers/variables) and a GOAL/STEPS/RULES/REPORT body.",
         {"action": "create|update|delete|render", "name": "playbook name",
          "content": "full file content, or JSON variables for render"}),
+    "email_send": (email_send,
+        "Send an email. Dinesh's own address is known — default recipient is "
+        "him; never ask him for it. Primary path is SMTP; if unavailable it "
+        "automatically fires a ZCode browser task instead. This tool is "
+        "confirmation-gated: state recipient + subject + body summary, then ask.",
+        {"subject": "email subject", "body": "email body text",
+         "to": "recipient email (default: Dinesh himself)"}),
     "fire_task": (fire_task,
         "Fire a real agent task into Dinesh's own ZCode app (his machine, his standing authorization — lands in his single tasks folder, appears in his task list, runs with his permissions, can use his in-app browser).",
         {"prompt": "complete task instructions"}),
